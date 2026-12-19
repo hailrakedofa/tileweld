@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="description" content="Split an image into overlapping sheets. Preview your full-scale poster and save a tiled print PDF, offline.">
+<title>Tileweld · Poster print planner</title>
+<style>/*STYLE*/</style>
+</head>
+<body>
+  <a class="skip" href="#workspace">Skip to poster workspace</a>
+  <header class="frame mast">
+    <div class="wordmark">
+      <svg viewBox="0 0 34 34" width="34" height="34" fill="none" aria-hidden="true"><rect x=".5" y=".5" width="33" height="33" rx="8" fill="#202620"/><path d="M8 8h11v11H8z" stroke="#d7ef9c" stroke-width="2"/><path d="M15 15h11v11H15z" stroke="#d7ef9c" stroke-width="2"/><path d="M15 19h4v-4" stroke="#d7ef9c" stroke-width="2"/></svg>
+      <span>Tileweld</span>
+    </div>
+    <span class="offline"><span aria-hidden="true"></span> Runs offline</span>
+  </header>
+
+  <main class="frame" id="workspace">
+    <div class="intro">
+      <div>
+        <p class="eyebrow">Print workshop <span> / </span> 01</p>
+        <h1>Big poster. <em>Small printer.</em></h1>
+        <p class="subtitle">Turn one image into overlapping sheets you can print and assemble at full size.</p>
+      </div>
+      <div class="opening-actions">
+        <button class="button button-quiet" id="load-demo" type="button">Reset demo</button>
+        <button class="button button-ink" id="pick-file" type="button"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 16V4m-5 5 5-5 5 5M5 15v5h14v-5"/></svg> Open image</button>
+        <input id="source-file" type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" hidden>
+      </div>
+    </div>
+    <p id="load-status" class="inline-message" role="status" hidden></p>
+
+    <div class="workbench">
+      <section class="board" aria-labelledby="layout-title">
+        <header class="board-header">
+          <div>
+            <p class="eyebrow">01 · Layout</p>
+            <h2 id="layout-title">Assembly map</h2>
+          </div>
+          <div class="view-select" role="group" aria-label="Preview mode">
+            <button id="map-view" type="button" aria-pressed="true">Poster</button>
+            <button id="sheet-view" type="button" aria-pressed="false">One sheet</button>
+          </div>
+        </header>
+        <div id="stage" class="stage">
+          <div class="stage-scale" id="poster-panel">
+            <div class="art-wrapper">
+              <canvas id="map" width="1080" height="810" role="img" aria-label="Poster with the printable sheet boundaries and repeated overlap shown over the artwork."></canvas>
+            </div>
+            <div class="ruler" aria-hidden="true"><span id="map-width"></span></div>
+          </div>
+          <div class="sheet-stage" id="sheet-panel" hidden>
+            <canvas id="sheet" width="500" height="650" role="img" aria-label="Preview of the current PDF sheet."></canvas>
+          </div>
+          <div id="stage-error" class="stage-error" hidden>
+            <span class="eyebrow">Layout paused</span>
+            <p id="stage-error-text"></p>
+          </div>
+        </div>
+        <div class="board-caption">
+          <p><span class="swatch swatch-focus" aria-hidden="true"></span>Selected sheet <span class="swatch swatch-overlap" aria-hidden="true"></span>Shared overlap</p>
+          <p id="image-meta" class="image-meta"></p>
+        </div>
+        <div class="sheet-selector" id="sheet-selector">
+          <div class="sheet-detail">
+            <span class="eyebrow">Assembly sequence</span>
+            <p id="sheet-detail" role="status"></p>
+          </div>
+          <div class="navigation" aria-label="Browse sheets">
+            <button class="icon-button" id="prev-sheet" type="button" aria-label="Previous sheet"><svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg></button>
+            <select id="jump-sheet" aria-label="Current sheet"></select>
+            <button class="icon-button" id="next-sheet" type="button" aria-label="Next sheet"><svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none" aria-hidden="true"><path d="m10 6 6 6-6 6"/></svg></button>
+          </div>
+        </div>
+      </section>
+
+      <aside class="settings" aria-labelledby="settings-title">
+        <header class="settings-header">
+          <p class="eyebrow">02 · Setup</p>
+          <h2 id="settings-title">Print settings</h2>
+        </header>
+        <div class="settings-body">
+          <div class="section-row">
+            <label for="poster-size">Poster size</label>
+            <div class="unit-select" role="group" aria-label="Measurement units">
+              <button id="inches" type="button" aria-pressed="true">in</button>
+              <button id="millimeters" type="button" aria-pressed="false">mm</button>
+            </div>
+          </div>
+          <div class="size-controls">
+            <div class="measure">
+              <input id="poster-size" type="number" value="24" step="any" inputmode="decimal" aria-describedby="poster-actual" aria-label="Poster dimension">
+              <span class="measure-unit" data-unit>in</span>
+            </div>
+            <select id="sized-side" aria-label="Set poster by width or height"><option value="width">Width</option><option value="height">Height</option></select>
+          </div>
+          <p class="hint" id="poster-actual"></p>
+          <p id="resolution-warning" class="warning" hidden></p>
+
+          <div class="setting-section">
+            <div class="field-pair">
+              <div class="field">
+                <label for="paper">Paper size</label>
+                <select id="paper">
+                  <option value="letter">US Letter</option><option value="a4">A4</option>
+                  <option value="a3">A3</option><option value="legal">US Legal</option><option value="tabloid">US Tabloid</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="orientation">Orientation</label>
+                <select id="orientation" aria-describedby="comparison">
+                  <option value="auto">Fewest sheets</option><option value="portrait">Portrait</option><option value="landscape">Landscape</option>
+                </select>
+              </div>
+            </div>
+            <p class="hint" id="comparison"></p>
+          </div>
+
+          <div class="setting-section">
+            <div class="field-pair">
+              <div class="field">
+                <label for="margin">Printer margin</label>
+                <div class="measure"><input id="margin" type="number" value="0.25" step="any" inputmode="decimal" aria-describedby="edge-note"><span class="measure-unit" data-unit>in</span></div>
+              </div>
+              <div class="field">
+                <label for="overlap">Sheet overlap</label>
+                <div class="measure"><input id="overlap" type="number" value="0.5" step="any" inputmode="decimal" aria-describedby="edge-note"><span class="measure-unit" data-unit>in</span></div>
+              </div>
+            </div>
+            <p class="hint" id="edge-note">Margin keeps ink away from the edge. Overlap repeats art between sheets.</p>
+            <label class="checkbox"><input id="guides" type="checkbox" checked> <span>Add trim marks, sheet IDs and scale check</span></label>
+          </div>
+        </div>
+
+        <div class="export-panel">
+          <div class="export-main">
+            <div><span class="export-number" id="total-sheets">8</span><span class="export-unit"> sheets</span></div>
+            <span class="export-meta" id="export-meta"></span>
+          </div>
+          <button class="button button-export" id="export" type="button"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 4v12m-5-5 5 5 5-5M5 17v3h14v-3"/></svg> Download tiled PDF</button>
+          <p id="export-status" class="export-status" role="status">Print at Actual Size / 100%, not Fit.</p>
+        </div>
+      </aside>
+    </div>
+
+    <section class="notes" aria-labelledby="assembly-how">
+      <div>
+        <p class="eyebrow">03 · At the printer</p>
+        <h2 id="assembly-how">Print, trim, tape.</h2>
+      </div>
+      <ol>
+        <li><span>01</span> <div><strong>Verify size</strong><p>Print page 1 at 100%. Measure the scale line before printing the rest.</p></div></li>
+        <li><span>02</span> <div><strong>Trim the joining edges</strong><p>Trim to the image edge on the left and top of sheets that have a neighbor there.</p></div></li>
+        <li><span>03</span> <div><strong>Match the repeated art</strong><p>Start at A1. Lay each trimmed sheet over its neighbor; tape from the back.</p></div></li>
+      </ol>
+    </section>
+  </main>
+
+  <footer class="frame footer"><span>Tileweld · An offline print tool</span><span>JPEG, PNG or WebP · No upload</span></footer>
+<script>/*CORE*/</script>
+<script>/*APP*/</script>
+</body>
+</html>

@@ -1,0 +1,979 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="description" content="Split an image into overlapping sheets. Preview your full-scale poster and save a tiled print PDF, offline.">
+<title>Tileweld · Poster print planner</title>
+<style>:root {
+  color-scheme: light;
+  --ink: #232820;
+  --muted: #4e544a;
+  --quiet: #5b6256;
+  --paper: #f7f6ef;
+  --white: #fffef9;
+  --edge: #d8d9cd;
+  --green: #315243;
+  --lime: #e7f2c9;
+  --shadow: 0 12px 28px #2532220e;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 16px;
+  color: var(--ink);
+  background: var(--paper);
+  font-synthesis: none;
+}
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; min-width: 0; }
+button, input, select { font: inherit; }
+button, select, input[type="checkbox"] { cursor: pointer; }
+button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid #436d56; outline-offset: 3px; }
+button:disabled, select:disabled { cursor: not-allowed; opacity: .53; }
+[hidden] { display: none !important; }
+.skip { position: absolute; left: 1rem; top: .5rem; z-index: 5; padding: .65rem 1rem; background: var(--white); color: var(--ink); transform: translateY(-160%); }
+.skip:focus { transform: none; }
+.frame { width: min(1440px, calc(100% - 108px)); margin-inline: auto; }
+.mast { height: 75px; border-bottom: 1px solid var(--edge); display: flex; align-items: center; justify-content: space-between; }
+.wordmark { display: inline-flex; gap: 11px; align-items: center; font-weight: 760; font-size: 23px; letter-spacing: -.06em; }
+.offline { display: inline-flex; align-items: center; gap: 8px; color: var(--green); font: 700 .71rem/1.2 ui-monospace, "Consolas", monospace; text-transform: uppercase; letter-spacing: .07em; padding: 7px 10px; border: 1px solid #cfd5c4; border-radius: 30px; }
+.offline > span { width: 7px; height: 7px; background: #436d56; border-radius: 50%; }
+.intro { display: flex; align-items: end; justify-content: space-between; gap: 20px; margin: 34px 0 24px; }
+.eyebrow { margin: 0; color: var(--quiet); font: 700 .7rem/1.35 ui-monospace, "Consolas", monospace; letter-spacing: .12em; text-transform: uppercase; }
+.eyebrow > span { opacity: .65; margin-inline: 3px; }
+h1 { margin: 5px 0 8px; font: 500 clamp(2.6rem, 5.2vw, 4.5rem)/.99 Georgia, "Times New Roman", serif; letter-spacing: -.067em; }
+h1 em { font-weight: 400; color: var(--green); }
+.subtitle { margin: 0; color: var(--muted); font-size: .97rem; line-height: 1.45; }
+.opening-actions { display: flex; align-items: center; gap: 9px; }
+.button { min-height: 43px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 7px; border: 1px solid transparent; padding: 7px 13px; font-size: .82rem; font-weight: 710; white-space: nowrap; }
+.button-quiet { background: transparent; border-color: var(--edge); color: var(--ink); }
+.button-quiet:hover:not(:disabled) { background: #eae9e0; }
+.button-ink, .button-export { color: white; background: #242a24; }
+.button-ink:hover:not(:disabled), .button-export:hover:not(:disabled) { background: #3c5344; }
+.inline-message { margin: -11px 0 12px; color: #725012; font-size: .86rem; font-weight: 650; }
+.workbench { display: grid; grid-template-columns: minmax(0, 1fr) minmax(310px, 365px); gap: 16px; align-items: start; }
+.board, .settings { background: var(--white); border: 1px solid var(--edge); border-radius: 13px; box-shadow: var(--shadow); min-width: 0; overflow: hidden; }
+.board-header, .settings-header { padding: 17px 19px 14px; }
+.board-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+h2 { margin: 3px 0 0; font-family: Georgia, "Times New Roman", serif; font-size: 1.66rem; line-height: 1.12; font-weight: 500; letter-spacing: -.045em; }
+.view-select, .unit-select { display: inline-flex; gap: 2px; background: #f0efe7; border: 1px solid #dfdfd3; border-radius: 8px; padding: 3px; }
+.view-select button, .unit-select button { border: 0; background: transparent; color: var(--muted); font-size: .75rem; font-weight: 680; border-radius: 5px; padding: 3px 9px; min-height: 33px; white-space: nowrap; }
+.unit-select button { min-height: 27px; min-width: 34px; }
+.view-select button[aria-pressed="true"], .unit-select button[aria-pressed="true"] { background: var(--white); color: var(--ink); box-shadow: 0 1px 3px #2222; }
+.stage { position: relative; min-height: 443px; isolation: isolate; background-color: #29332d; background-image: radial-gradient(#d9e7c32d .8px, transparent .95px); background-size: 15px 15px; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; overflow: hidden; }
+.stage[data-dragging="true"] { outline: 3px solid #e7f2c9; outline-offset: -5px; }
+.stage[data-dragging="true"]::after { content: "Drop an image to tile it"; position: absolute; z-index: 2; left: 50%; top: 50%; transform: translate(-50%,-50%); border-radius: 8px; background: #eef7d9; color: var(--ink); padding: 10px 14px; font-weight: 700; text-align: center; pointer-events: none; }
+.stage-scale { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: center; justify-items: center; padding: 19px 18px 14px; }
+.art-wrapper { min-width: 0; display: flex; align-items: center; justify-content: center; max-width: 100%; max-height: 375px; width: 100%; }
+#map { display: block; max-width: 100%; max-height: 375px; height: auto; width: auto; outline: 1px solid #f5f0dc60; box-shadow: 0 5px 25px #151b1490; }
+#map.has-hit { cursor: pointer; }
+.ruler { max-width: 100%; width: 400px; border: 1px solid #c1cbb0; border-bottom: 0; height: 10px; position: relative; text-align: center; color: #e2ebd9; margin-bottom: 5px; }
+.ruler span { position: relative; top: -7px; display: inline-block; background: #29332d; padding: 0 7px; font: 650 .64rem/1.1 ui-monospace, monospace; }
+.sheet-stage { padding: 16px; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; width: 100%; }
+#sheet { display: block; max-width: 100%; max-height: 395px; height: auto; width: auto; box-shadow: 0 8px 30px #101710a0; }
+.stage-error { padding: 22px; margin: 20px; background: #f7f6ef; border-radius: 8px; max-width: 345px; text-align: center; }
+.stage-error p { margin: 7px 0 0; line-height: 1.4; }
+.board-caption { min-height: 39px; padding: 7px 17px; display: flex; justify-content: space-between; gap: 7px 12px; align-items: center; flex-wrap: wrap; border-bottom: 1px solid var(--edge); }
+.board-caption > p { margin: 0; color: var(--muted); font-size: .75rem; overflow-wrap: anywhere; }
+.swatch { display: inline-block; width: 14px; height: 11px; margin-right: 4px; vertical-align: -1px; border-radius: 2px; }
+.swatch-focus { border: 2px solid #365742; background: #e7f2c9; }
+.swatch-overlap { background: repeating-linear-gradient(135deg,#405e48 0 1px,#ecf2e0 1px 4px); margin-left: 12px; border: 1px solid #66816a; }
+.image-meta { text-align: right; flex: 1 0 max-content; max-width: 100%; }
+.sheet-selector { display: flex; min-height: 71px; padding: 11px 17px; align-items: center; justify-content: space-between; gap: 9px 14px; flex-wrap: wrap; }
+.sheet-detail { min-width: 0; }
+.sheet-detail p { margin: 3px 0 0; font-size: .82rem; color: var(--ink); font-weight: 680; }
+.navigation { display: flex; gap: 5px; align-items: center; }
+.icon-button, .navigation select { min-height: 40px; border-radius: 6px; border: 1px solid #cdd0c4; color: var(--ink); background: #f9f8f1; }
+.icon-button { display: inline-grid; place-items: center; width: 42px; padding: 4px; }
+.icon-button:hover:not(:disabled) { background: #eaf1dc; }
+.navigation select { padding: 4px 6px; font-size: .8rem; min-width: 68px; }
+.settings-header { border-bottom: 1px solid var(--edge); }
+.settings-body { padding: 12px 16px 15px; }
+.section-row { display: flex; align-items: center; justify-content: space-between; gap: 5px; }
+.field > label, .section-row > label { font-size: .8rem; font-weight: 720; }
+.field { display: grid; gap: 4px; min-width: 0; }
+.field-pair, .size-controls { display: grid; gap: 9px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.size-controls { margin-top: 5px; }
+.measure { position: relative; min-width: 0; }
+.settings input[type="number"], .settings select { height: 40px; width: 100%; padding: 5px 9px; color: var(--ink); background: var(--white); border: 1px solid #aeb4a8; border-radius: 6px; font-size: .85rem; }
+.settings input[type="number"] { padding-right: 32px; appearance: textfield; }
+.settings input[type="number"]::-webkit-inner-spin-button, .settings input[type="number"]::-webkit-outer-spin-button { appearance: none; }
+.measure-unit { position: absolute; right: 10px; top: 11px; pointer-events: none; color: var(--quiet); font-size: .72rem; }
+.hint { color: var(--muted); font-size: .73rem; margin: 5px 0 0; line-height: 1.4; }
+.warning { margin: 7px 0 0; padding: 7px 8px; font-size: .74rem; line-height: 1.35; border-radius: 5px; background: #f8ebd3; color: #633e11; }
+.setting-section { margin-top: 12px; padding-top: 11px; border-top: 1px solid #e5e5dc; }
+.checkbox { margin-top: 6px; display: flex; align-items: center; gap: 7px; min-height: 35px; font-size: .75rem; font-weight: 650; color: var(--ink); cursor: pointer; }
+.checkbox input { accent-color: #405e48; width: 17px; height: 17px; flex: 0 0 17px; margin: 0; }
+.export-panel { background: var(--lime); padding: 12px 16px 13px; border-top: 1px solid #d2ddb8; }
+.export-main { display: flex; align-items: end; justify-content: space-between; gap: 3px 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.export-number { font: 500 2.65rem/.95 Georgia, serif; letter-spacing: -.08em; }
+.export-unit { margin-inline-start: 5px; font-size: .78rem; font-weight: 700; }
+.export-meta { font: 650 .67rem/1.45 ui-monospace, monospace; color: #3c5138; text-transform: uppercase; letter-spacing: .025em; }
+.button-export { width: 100%; min-height: 44px; }
+.export-status { text-align: center; margin: 7px 0 0; color: #3a4a33; font-size: .73rem; line-height: 1.3; }
+.notes { margin-top: 19px; padding: 17px 2px; border-top: 1px solid var(--edge); display: grid; grid-template-columns: minmax(160px, .85fr) 3fr; align-items: start; gap: 16px; }
+.notes ol { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 14px; list-style: none; margin: 0; padding: 0; }
+.notes li { display: flex; align-items: start; gap: 8px; font-size: .77rem; line-height: 1.4; }
+.notes li > span { color: #315243; background: var(--lime); border-radius: 3px; padding: 2px 4px; font: 700 .62rem/1.2 ui-monospace, monospace; }
+.notes li strong { font-size: .8rem; }
+.notes li p { margin: 2px 0 0; color: var(--muted); }
+.footer { border-top: 1px solid var(--edge); display: flex; justify-content: space-between; gap: 7px 12px; flex-wrap: wrap; color: var(--quiet); padding: 14px 1px 22px; font-size: .72rem; }
+@media (max-width: 1150px) {
+  .frame { width: calc(100% - 56px); }
+  .workbench { grid-template-columns: minmax(0, 1fr) minmax(290px, 322px); }
+}
+@media (max-width: 755px) {
+  .frame { width: calc(100% - 32px); }
+  .mast { height: 60px; }
+  .intro { margin-top: 24px; align-items: start; flex-wrap: wrap; gap: 13px; }
+  h1 { font-size: clamp(2.45rem, 8.8vw, 4.1rem); }
+  .workbench { display: flex; flex-direction: column; }
+  .board, .settings { width: 100%; }
+  .stage { min-height: 270px; }
+  .stage-scale { padding: 14px 13px 11px; }
+  .sheet-stage { padding: 13px; }
+  .art-wrapper, #map { max-height: 330px; }
+  #sheet { max-height: 340px; }
+  .image-meta { text-align: left; flex: 1 1 auto; }
+  .notes { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 480px) {
+  .board-header, .settings-header { padding: 13px; }
+  .board-caption, .sheet-selector { padding-inline: 12px; }
+  .notes ol { grid-template-columns: minmax(0, 1fr); gap: 9px; }
+  .view-select button { padding-inline: 6px; }
+  .subtitle { font-size: .89rem; }
+}
+@media (max-width: 345px) {
+  .frame { width: calc(100% - 22px); }
+  .board-header { flex-wrap: wrap; }
+  .settings-body, .export-panel { padding-inline: 11px; }
+}</style>
+</head>
+<body>
+  <a class="skip" href="#workspace">Skip to poster workspace</a>
+  <header class="frame mast">
+    <div class="wordmark">
+      <svg viewBox="0 0 34 34" width="34" height="34" fill="none" aria-hidden="true"><rect x=".5" y=".5" width="33" height="33" rx="8" fill="#202620"/><path d="M8 8h11v11H8z" stroke="#d7ef9c" stroke-width="2"/><path d="M15 15h11v11H15z" stroke="#d7ef9c" stroke-width="2"/><path d="M15 19h4v-4" stroke="#d7ef9c" stroke-width="2"/></svg>
+      <span>Tileweld</span>
+    </div>
+    <span class="offline"><span aria-hidden="true"></span> Runs offline</span>
+  </header>
+
+  <main class="frame" id="workspace">
+    <div class="intro">
+      <div>
+        <p class="eyebrow">Print workshop <span> / </span> 01</p>
+        <h1>Big poster. <em>Small printer.</em></h1>
+        <p class="subtitle">Turn one image into overlapping sheets you can print and assemble at full size.</p>
+      </div>
+      <div class="opening-actions">
+        <button class="button button-quiet" id="load-demo" type="button">Reset demo</button>
+        <button class="button button-ink" id="pick-file" type="button"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 16V4m-5 5 5-5 5 5M5 15v5h14v-5"/></svg> Open image</button>
+        <input id="source-file" type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" hidden>
+      </div>
+    </div>
+    <p id="load-status" class="inline-message" role="status" hidden></p>
+
+    <div class="workbench">
+      <section class="board" aria-labelledby="layout-title">
+        <header class="board-header">
+          <div>
+            <p class="eyebrow">01 · Layout</p>
+            <h2 id="layout-title">Assembly map</h2>
+          </div>
+          <div class="view-select" role="group" aria-label="Preview mode">
+            <button id="map-view" type="button" aria-pressed="true">Poster</button>
+            <button id="sheet-view" type="button" aria-pressed="false">One sheet</button>
+          </div>
+        </header>
+        <div id="stage" class="stage">
+          <div class="stage-scale" id="poster-panel">
+            <div class="art-wrapper">
+              <canvas id="map" width="1080" height="810" role="img" aria-label="Poster with the printable sheet boundaries and repeated overlap shown over the artwork."></canvas>
+            </div>
+            <div class="ruler" aria-hidden="true"><span id="map-width"></span></div>
+          </div>
+          <div class="sheet-stage" id="sheet-panel" hidden>
+            <canvas id="sheet" width="500" height="650" role="img" aria-label="Preview of the current PDF sheet."></canvas>
+          </div>
+          <div id="stage-error" class="stage-error" hidden>
+            <span class="eyebrow">Layout paused</span>
+            <p id="stage-error-text"></p>
+          </div>
+        </div>
+        <div class="board-caption">
+          <p><span class="swatch swatch-focus" aria-hidden="true"></span>Selected sheet <span class="swatch swatch-overlap" aria-hidden="true"></span>Shared overlap</p>
+          <p id="image-meta" class="image-meta"></p>
+        </div>
+        <div class="sheet-selector" id="sheet-selector">
+          <div class="sheet-detail">
+            <span class="eyebrow">Assembly sequence</span>
+            <p id="sheet-detail" role="status"></p>
+          </div>
+          <div class="navigation" aria-label="Browse sheets">
+            <button class="icon-button" id="prev-sheet" type="button" aria-label="Previous sheet"><svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg></button>
+            <select id="jump-sheet" aria-label="Current sheet"></select>
+            <button class="icon-button" id="next-sheet" type="button" aria-label="Next sheet"><svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none" aria-hidden="true"><path d="m10 6 6 6-6 6"/></svg></button>
+          </div>
+        </div>
+      </section>
+
+      <aside class="settings" aria-labelledby="settings-title">
+        <header class="settings-header">
+          <p class="eyebrow">02 · Setup</p>
+          <h2 id="settings-title">Print settings</h2>
+        </header>
+        <div class="settings-body">
+          <div class="section-row">
+            <label for="poster-size">Poster size</label>
+            <div class="unit-select" role="group" aria-label="Measurement units">
+              <button id="inches" type="button" aria-pressed="true">in</button>
+              <button id="millimeters" type="button" aria-pressed="false">mm</button>
+            </div>
+          </div>
+          <div class="size-controls">
+            <div class="measure">
+              <input id="poster-size" type="number" value="24" step="any" inputmode="decimal" aria-describedby="poster-actual" aria-label="Poster dimension">
+              <span class="measure-unit" data-unit>in</span>
+            </div>
+            <select id="sized-side" aria-label="Set poster by width or height"><option value="width">Width</option><option value="height">Height</option></select>
+          </div>
+          <p class="hint" id="poster-actual"></p>
+          <p id="resolution-warning" class="warning" hidden></p>
+
+          <div class="setting-section">
+            <div class="field-pair">
+              <div class="field">
+                <label for="paper">Paper size</label>
+                <select id="paper">
+                  <option value="letter">US Letter</option><option value="a4">A4</option>
+                  <option value="a3">A3</option><option value="legal">US Legal</option><option value="tabloid">US Tabloid</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="orientation">Orientation</label>
+                <select id="orientation" aria-describedby="comparison">
+                  <option value="auto">Fewest sheets</option><option value="portrait">Portrait</option><option value="landscape">Landscape</option>
+                </select>
+              </div>
+            </div>
+            <p class="hint" id="comparison"></p>
+          </div>
+
+          <div class="setting-section">
+            <div class="field-pair">
+              <div class="field">
+                <label for="margin">Printer margin</label>
+                <div class="measure"><input id="margin" type="number" value="0.25" step="any" inputmode="decimal" aria-describedby="edge-note"><span class="measure-unit" data-unit>in</span></div>
+              </div>
+              <div class="field">
+                <label for="overlap">Sheet overlap</label>
+                <div class="measure"><input id="overlap" type="number" value="0.5" step="any" inputmode="decimal" aria-describedby="edge-note"><span class="measure-unit" data-unit>in</span></div>
+              </div>
+            </div>
+            <p class="hint" id="edge-note">Margin keeps ink away from the edge. Overlap repeats art between sheets.</p>
+            <label class="checkbox"><input id="guides" type="checkbox" checked> <span>Add trim marks, sheet IDs and scale check</span></label>
+          </div>
+        </div>
+
+        <div class="export-panel">
+          <div class="export-main">
+            <div><span class="export-number" id="total-sheets">8</span><span class="export-unit"> sheets</span></div>
+            <span class="export-meta" id="export-meta"></span>
+          </div>
+          <button class="button button-export" id="export" type="button"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 4v12m-5-5 5 5 5-5M5 17v3h14v-3"/></svg> Download tiled PDF</button>
+          <p id="export-status" class="export-status" role="status">Print at Actual Size / 100%, not Fit.</p>
+        </div>
+      </aside>
+    </div>
+
+    <section class="notes" aria-labelledby="assembly-how">
+      <div>
+        <p class="eyebrow">03 · At the printer</p>
+        <h2 id="assembly-how">Print, trim, tape.</h2>
+      </div>
+      <ol>
+        <li><span>01</span> <div><strong>Verify size</strong><p>Print page 1 at 100%. Measure the scale line before printing the rest.</p></div></li>
+        <li><span>02</span> <div><strong>Trim the joining edges</strong><p>Trim to the image edge on the left and top of sheets that have a neighbor there.</p></div></li>
+        <li><span>03</span> <div><strong>Match the repeated art</strong><p>Start at A1. Lay each trimmed sheet over its neighbor; tape from the back.</p></div></li>
+      </ol>
+    </section>
+  </main>
+
+  <footer class="frame footer"><span>Tileweld · An offline print tool</span><span>JPEG, PNG or WebP · No upload</span></footer>
+<script>(function (root) {
+  'use strict';
+
+  // Geometry is millimetres throughout. Convert exactly once, at the PDF boundary.
+  const MM_PER_INCH = 25.4;
+  const POINTS_PER_MM = 72 / MM_PER_INCH;
+  const GUIDE_LANE = 6.1;
+  const MAX_PAGES = 80;
+  const MAX_DIMENSION = 5000;
+  const TOLERANCE = 1e-7;
+  const PAPERS = Object.freeze({
+    letter: Object.freeze({ name: 'US Letter', width: 215.9, height: 279.4 }),
+    a4: Object.freeze({ name: 'A4', width: 210, height: 297 }),
+    a3: Object.freeze({ name: 'A3', width: 297, height: 420 }),
+    legal: Object.freeze({ name: 'US Legal', width: 215.9, height: 355.6 }),
+    tabloid: Object.freeze({ name: 'US Tabloid', width: 279.4, height: 431.8 })
+  });
+
+  function spans(length, capacity, overlap) {
+    if (![length, capacity, overlap].every(Number.isFinite) ||
+        length <= 0 || capacity <= 0 || overlap < 0 || overlap >= capacity) {
+      throw new RangeError('The sheet needs more room than the overlap.');
+    }
+    if (length <= capacity + TOLERANCE) return { count: 1, stride: capacity - overlap };
+    const stride = capacity - overlap;
+    const intervals = (length - capacity) / stride;
+    const count = 1 + Math.ceil(intervals - TOLERANCE / stride);
+    return { count, stride };
+  }
+
+  function rowLabel(row) {
+    let label = '';
+    for (let n = row + 1; n > 0; n = Math.floor((n - 1) / 26)) {
+      label = String.fromCharCode(65 + (n - 1) % 26) + label;
+    }
+    return label;
+  }
+
+  function buildPlan(input) {
+    const { width, height, margin, overlap, guides, paper, orientation } = input;
+    if (![width, height, margin, overlap].every(Number.isFinite)) throw new RangeError('Enter a value in every measurement field.');
+    if (width < 10 || height < 10 || width > MAX_DIMENSION || height > MAX_DIMENSION) {
+      throw new RangeError('Both poster sides must be from 10 mm to 5,000 mm.');
+    }
+    if (margin < 0 || margin > 40) throw new RangeError('Printer margin must be from 0 to 40 mm.');
+    if (overlap < 0 || overlap > 50) throw new RangeError('Overlap must be from 0 to 50 mm.');
+    if (!Object.hasOwn(PAPERS, paper) || !['auto', 'portrait', 'landscape'].includes(orientation)) {
+      throw new RangeError('Choose a supported paper size and orientation.');
+    }
+
+    const padding = margin + (guides ? GUIDE_LANE : 0);
+    const size = PAPERS[paper];
+    function estimate(mode) {
+      const paperWidth = mode === 'portrait' ? size.width : size.height;
+      const paperHeight = mode === 'portrait' ? size.height : size.width;
+      const usableWidth = paperWidth - 2 * padding;
+      const usableHeight = paperHeight - 2 * padding;
+      const x = spans(width, usableWidth, overlap);
+      const y = spans(height, usableHeight, overlap);
+      return { mode, paperWidth, paperHeight, usableWidth, usableHeight, x, y, count: x.count * y.count };
+    }
+    const portrait = estimate('portrait');
+    const landscape = estimate('landscape');
+    const chosen = orientation === 'auto'
+      ? (landscape.count < portrait.count ? landscape : portrait)
+      : (orientation === 'portrait' ? portrait : landscape);
+
+    const tiles = [];
+    if (chosen.count <= MAX_PAGES) {
+      for (let row = 0; row < chosen.y.count; row++) {
+        for (let column = 0; column < chosen.x.count; column++) {
+          const x = column * chosen.x.stride;
+          const y = row * chosen.y.stride;
+          tiles.push({
+            id: rowLabel(row) + (column + 1),
+            number: tiles.length + 1,
+            row,
+            column,
+            x,
+            y,
+            width: Math.min(chosen.usableWidth, width - x),
+            height: Math.min(chosen.usableHeight, height - y)
+          });
+        }
+      }
+    }
+    return { ...chosen, width, height, padding, margin, overlap, guides, paper, size, portrait, landscape, tiles };
+  }
+
+  function scaledRaster(width, height) {
+    if (![width, height].every(value => Number.isInteger(value) && value > 0)) throw new RangeError('Image size is unavailable.');
+    const factor = Math.min(1, 7200 / Math.max(width, height), Math.sqrt(18000000 / (width * height)));
+    return { width: Math.max(1, Math.floor(width * factor)), height: Math.max(1, Math.floor(height * factor)) };
+  }
+
+  function printPpi(raster, plan) {
+    return Math.min(raster.width / (plan.width / MM_PER_INCH), raster.height / (plan.height / MM_PER_INCH));
+  }
+
+  function mediaName(fileName) {
+    return (String(fileName || '').replace(/\.[^.]+$/, '').toLowerCase()
+      .replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 72) || 'poster') + '-tileweld.pdf';
+  }
+
+  const ascii = new TextEncoder();
+  const number = value => String(Number(value.toFixed(3)));
+  const points = value => number(value * POINTS_PER_MM);
+  const rectangle = (x, y, w, h) => `${points(x)} ${points(y)} ${points(w)} ${points(h)} re`;
+  const line = (x1, y1, x2, y2) => `${points(x1)} ${points(y1)} m ${points(x2)} ${points(y2)} l S\n`;
+  const label = (value, x, y, fontSize) => `BT /F1 ${fontSize} Tf ${points(x)} ${points(y)} Td (${value}) Tj ET\n`;
+
+  function drawTile(plan, tile, metric) {
+    const left = plan.padding;
+    const top = plan.paperHeight - plan.padding;
+    const bottom = top - tile.height;
+    const right = left + tile.width;
+    let contents = `q\n${rectangle(left, bottom, tile.width, tile.height)} W n\n`;
+    contents += `${points(plan.width)} 0 0 ${points(plan.height)} ${points(left - tile.x)} ${points(top + tile.y - plan.height)} cm\n/I0 Do\nQ\n`;
+    if (!plan.guides) return contents;
+
+    // Registration marks stay outside the image, inside the reserved guide band.
+    contents += 'q\n0.08 G 0.08 g 0.45 w\n';
+    for (const [x, y, sx, sy] of [[left, top, -1, 1], [right, top, 1, 1], [left, bottom, -1, -1], [right, bottom, 1, -1]]) {
+      contents += line(x + sx * 0.9, y, x + sx * 3.8, y);
+      contents += line(x, y + sy * 0.9, x, y + sy * 3.8);
+    }
+    contents += label(`TILEWELD  /  ${tile.id}  /  ${tile.number} OF ${plan.count}`, left + 3.5, top + 2.6, 8);
+
+    const scaleWidth = metric ? 25 : MM_PER_INCH;
+    const scaleRight = plan.paperWidth - plan.padding;
+    const scaleLeft = scaleRight - scaleWidth;
+    const scaleY = plan.margin + 1.4;
+    contents += line(scaleLeft, scaleY, scaleRight, scaleY);
+    contents += line(scaleLeft, scaleY - .7, scaleLeft, scaleY + .7);
+    contents += line(scaleRight, scaleY - .7, scaleRight, scaleY + .7);
+    contents += label(metric ? '25 mm check' : '1 in check', scaleLeft, scaleY + 1.5, 6);
+    contents += label('Print at Actual Size / 100%', plan.padding + 3.5, scaleY + 1.5, 6.5);
+    return contents + 'Q\n';
+  }
+
+  function makePdf(plan, jpg, raster, metric = false) {
+    if (!plan.tiles.length || plan.tiles.length > MAX_PAGES || plan.count !== plan.tiles.length) {
+      throw new RangeError('No exportable sheets in this layout.');
+    }
+    if (!(jpg instanceof Uint8Array) || jpg.length < 4 || jpg[0] !== 255 || jpg[1] !== 216) {
+      throw new TypeError('The image could not be converted to JPEG.');
+    }
+    if (![raster.width, raster.height].every(value => Number.isSafeInteger(value) && value > 0)) {
+      throw new TypeError('Invalid raster dimensions.');
+    }
+    const fragments = [];
+    let length = 0;
+    const offsets = [0];
+    function append(value) {
+      const bytes = typeof value === 'string' ? ascii.encode(value) : value;
+      fragments.push(bytes);
+      length += bytes.length;
+    }
+    function object(id, body) {
+      offsets[id] = length;
+      append(`${id} 0 obj\n`);
+      for (const part of Array.isArray(body) ? body : [body]) append(part);
+      append('\nendobj\n');
+    }
+    function stream(bytes, extra = '') {
+      return [`<< /Length ${bytes.length}${extra} >>\nstream\n`, bytes, '\nendstream'];
+    }
+
+    append('%PDF-1.5\n');
+    append(new Uint8Array([37, 226, 227, 207, 211, 10]));
+    object(1, '<< /Type /Catalog /Pages 2 0 R /ViewerPreferences << /PrintScaling /None >> >>');
+    const kids = plan.tiles.map((_, i) => `${5 + i * 2} 0 R`).join(' ');
+    object(2, `<< /Type /Pages /Count ${plan.count} /Kids [${kids}] /MediaBox [0 0 ${points(plan.paperWidth)} ${points(plan.paperHeight)}] /Resources << /XObject << /I0 3 0 R >> /Font << /F1 4 0 R >> >> >>`);
+    object(3, stream(jpg, ` /Type /XObject /Subtype /Image /Width ${raster.width} /Height ${raster.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode`));
+    object(4, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
+    plan.tiles.forEach((tile, i) => {
+      const id = 5 + i * 2;
+      object(id, `<< /Type /Page /Parent 2 0 R /Contents ${id + 1} 0 R >>`);
+      object(id + 1, stream(ascii.encode(drawTile(plan, tile, metric))));
+    });
+    const xref = length;
+    append(`xref\n0 ${offsets.length}\n0000000000 65535 f \n`);
+    for (const offset of offsets.slice(1)) append(`${String(offset).padStart(10, '0')} 00000 n \n`);
+    append(`trailer\n<< /Size ${offsets.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+    return new Blob(fragments, { type: 'application/pdf' });
+  }
+
+  const api = { MM_PER_INCH, POINTS_PER_MM, GUIDE_LANE, MAX_PAGES, PAPERS, spans, buildPlan, scaledRaster, printPpi, mediaName, drawTile, makePdf };
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.Tileweld = api;
+})(globalThis);</script>
+<script>(() => {
+  'use strict';
+
+  const core = globalThis.Tileweld;
+  const $ = id => document.getElementById(id);
+  const MAX_FILE = 40 * 1024 * 1024;
+  const supportedMimes = ['image/jpeg', 'image/png', 'image/webp'];
+  const sizes = ['poster-size', 'margin', 'overlap'];
+  const app = {
+    art: null, factor: core.MM_PER_INCH, view: 'map', side: 'width',
+    measures: { 'poster-size': 609.6, margin: 6.35, overlap: 12.7 },
+    tile: 0, plan: null, loading: false, exporting: false, request: 0, revision: 0, exportMessage: ''
+  };
+
+  const decimals = (n, digits = 2) => Number(n.toFixed(digits)).toString();
+  const units = () => app.factor === 1 ? 'mm' : 'in';
+  const measurement = n => decimals(n / app.factor, app.factor === 1 ? 2 : 3);
+  const dims = (x, y) => measurement(x) + ' × ' + measurement(y) + ' ' + units();
+  const sheets = n => n === 1 ? 'sheet' : 'sheets';
+  const orientationName = word => word[0].toUpperCase() + word.slice(1);
+  const visualScale = (w, h, target = 1080) => Math.min(target / w, target / h);
+  const clamp = (value, lo, hi) => Math.max(lo, Math.min(hi, value));
+
+  function setStatus(message) {
+    $('load-status').textContent = message;
+    $('load-status').hidden = !message;
+  }
+
+  function makeCanvas(w, h) {
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    return canvas;
+  }
+
+  function setCanvasSize(canvas, w, h) {
+    // Resizing clears the drawing and state; avoid doing it if geometry has not changed.
+    w = Math.max(1, Math.round(w));
+    h = Math.max(1, Math.round(h));
+    if (canvas.width !== w) canvas.width = w;
+    if (canvas.height !== h) canvas.height = h;
+  }
+
+  function ink(context, fill, ...points) {
+    context.fillStyle = fill;
+    context.beginPath();
+    context.moveTo(points[0], points[1]);
+    for (let i = 2; i < points.length; i += 2) context.lineTo(points[i], points[i + 1]);
+    context.closePath();
+    context.fill();
+  }
+
+  function demoArt() {
+    const c = makeCanvas(2400, 1800);
+    const g = c.getContext('2d', { alpha: false });
+    g.scale(2, 2);
+    const moss = '#3b4d36', base = '#f2dfb4', carbon = '#292f23', amber = '#ffc95e', tomato = '#eb7854';
+    g.fillStyle = base; g.fillRect(0,0,1200,900);
+    g.fillStyle = moss; g.fillRect(717,0,483,900);
+    g.lineWidth = 2;
+    g.strokeStyle = carbon; g.strokeRect(30,31,1140,838);
+    g.strokeStyle = '#a18d64'; g.strokeRect(40,41,660,818);
+    g.strokeStyle = '#e2d8af'; g.strokeRect(731,41,429,818);
+
+    g.fillStyle = carbon;
+    g.font = '700 23px monospace';
+    g.fillText('SPRING FIELD NOTES  /  VOL. 01',70,99);
+    g.fillRect(68,123,597,2);
+    g.fillStyle = tomato;
+    g.fillRect(70,168,191,40);
+    g.fillStyle = carbon;
+    g.font = '700 20px monospace';
+    g.fillText('NEIGHBOR DAY',84,195);
+    g.font = 'bold 174px Georgia, serif';
+    g.fillText('Seed',70,380);
+    g.fillText('Swap',70,535);
+    g.font = 'italic 38px Georgia, serif';
+    g.fillText('Grow something together.',77,606);
+    g.fillRect(70,655,595,2);
+    g.font = 'bold 28px monospace';
+    g.fillText('SAT / APR 24',75,711);
+    g.fillText('10 AM — 2 PM',75,758);
+    g.font = '19px monospace';
+    g.fillText('MAPLE STREET LIBRARY',75,816);
+    g.fillStyle = moss;
+    g.fillRect(500,688,160,123);
+    g.fillStyle = '#fff1cb';
+    g.font = 'bold 24px monospace';
+    g.fillText('FREE',546,740);
+    g.font = '17px monospace';
+    g.fillText('ALL AGES',537,773);
+
+    g.fillStyle = amber;
+    g.beginPath(); g.arc(948,367,148,0,Math.PI*2); g.fill();
+    g.fillStyle = '#c3ce90';
+    for (const [x, y, size] of [[820,210,4],[1100,280,6],[1127,171,4],[829,653,5],[1086,691,5],[800,572,2],[1110,560,3],[972,136,5]]) {
+      g.beginPath(); g.arc(x,y,size,0,Math.PI*2); g.fill();
+    }
+    const stem = (x,y,cx,cy,dx,dy,color,width) => {
+      g.strokeStyle = color; g.lineWidth = width; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(x,y); g.quadraticCurveTo(cx,cy,dx,dy); g.stroke();
+    };
+    stem(955,736,971,564,949,290,carbon,15);
+    stem(953,549,923,481,847,458,carbon,8);
+    stem(961,508,1009,437,1083,415,carbon,8);
+    stem(961,435,913,367,864,346,carbon,7);
+    const leaf = (a,b,x,y,cp1,cp2,color) => {
+      g.fillStyle = color; g.beginPath(); g.moveTo(a,b);
+      g.quadraticCurveTo(cp1[0],cp1[1],x,y); g.quadraticCurveTo(cp2[0],cp2[1],a,b); g.fill();
+    };
+    leaf(948,410,822,302,[844,397],[921,277], '#9da95e');
+    leaf(960,495,1112,386,[980,390],[1103,479], '#c0cc79');
+    leaf(945,556,787,427,[845,551],[900,408], '#cfda8e');
+    leaf(952,360,999,246,[942,277],[1040,269], '#899854');
+    g.fillStyle = tomato;
+    g.beginPath(); g.ellipse(949,651,106,87,-0.16,0,Math.PI*2); g.fill();
+    ink(g, '#ad533e',831,681,1071,672,1027,797,872,797);
+    g.fillStyle = '#f39a70'; g.fillRect(830,661,244,28);
+    g.fillStyle = '#fbdfad';
+    for (const [x,y] of [[897,715],[946,726],[997,714],[921,764],[972,767]]) {
+      g.beginPath(); g.ellipse(x,y,5,10,.36,0,Math.PI*2); g.fill();
+    }
+    g.fillStyle = '#eed8ad'; g.font = '700 17px monospace'; g.fillText('FIG. 01 / START SMALL',784,102);
+    let seed = 98241;
+    function rand() { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; }
+    g.fillStyle = '#2e33232e';
+    for(let i = 0; i < 12000; i++) g.fillRect(rand()*1200,rand()*900,rand()*1.5+.2,rand()*1.3+.2);
+    g.fillStyle = '#fff5cb58';
+    for(let i = 0; i < 11000; i++) g.fillRect(rand()*1200,rand()*900,rand()*1.15+.25,rand()*1.2+.25);
+    return { canvas: c, original: { width: c.width, height: c.height }, name: 'Library seed swap.png', demo: true };
+  }
+
+  function setDemo() {
+    app.request++;
+    app.revision++;
+    app.loading = false;
+    app.art = demoArt();
+    app.factor = core.MM_PER_INCH;
+    app.measures = { 'poster-size': 609.6, margin: 6.35, overlap: 12.7 };
+    app.side = 'width';
+    $('paper').value = 'letter';
+    $('orientation').value = 'auto';
+    $('sized-side').value = 'width';
+    $('guides').checked = true;
+    app.tile = 0;
+    app.view = 'map';
+    app.exportMessage = '';
+    setStatus('');
+    writeInputs();
+    refresh();
+  }
+
+  function writeInputs() {
+    sizes.forEach(id => {
+      $(id).value = Number.isFinite(app.measures[id]) ? measurement(app.measures[id]) : '';
+    });
+    document.querySelectorAll('[data-unit]').forEach(node => { node.textContent = units(); });
+    $('inches').setAttribute('aria-pressed', String(app.factor !== 1));
+    $('millimeters').setAttribute('aria-pressed', String(app.factor === 1));
+  }
+
+  function update() {
+    app.revision++;
+    app.exportMessage = '';
+    app.tile = 0;
+    refresh();
+  }
+
+  function measureForArt() {
+    const aspect = app.art.original.width / app.art.original.height;
+    const known = app.measures['poster-size'];
+    return app.side === 'width' ? { width: known, height: known / aspect } : { width: known * aspect, height: known };
+  }
+
+  function refresh() {
+    let error = '';
+    const marker = $('guides').checked;
+    const { width, height } = measureForArt();
+    try {
+      app.plan = core.buildPlan({
+        width, height, margin: app.measures.margin, overlap: app.measures.overlap,
+        guides: marker, paper: $('paper').value, orientation: $('orientation').value
+      });
+      if (!app.plan.tiles.length) error = `This layout needs ${app.plan.count} sheets. Use larger paper or a smaller poster (maximum ${core.MAX_PAGES} sheets).`;
+    } catch (exception) {
+      app.plan = null;
+      error = exception.message;
+    }
+    const p = app.plan;
+    const name = app.art.name;
+    const o = app.art.original;
+    const raster = app.art.canvas;
+    const reduced = raster.width !== o.width || raster.height !== o.height;
+    const ppi = p ? Math.floor(core.printPpi(raster, p) + 1e-8) : 0;
+    $('image-meta').textContent = `${name} · ${o.width} × ${o.height} px`;
+    $('image-meta').title = name;
+    $('poster-actual').textContent = p ? `${dims(p.width, p.height)} overall · ${ppi} effective ppi` : 'The other side keeps the image’s original proportions.';
+    $('comparison').textContent = p
+      ? `Portrait: ${p.portrait.count} · Landscape: ${p.landscape.count}. ${orientationName(p.mode)} selected.`
+      : 'Compare portrait and landscape sheet counts.';
+    $('resolution-warning').hidden = !p || (ppi >= 100 && !reduced);
+    $('resolution-warning').textContent = [
+      ppi < 100 ? 'Below 100 ppi at this size. Use a higher-resolution image for sharper close-up prints.' : '',
+      reduced ? `Large input resized to ${raster.width} × ${raster.height} px for export.` : ''
+    ].filter(Boolean).join(' ');
+    $('total-sheets').textContent = p ? p.count : '–';
+    document.querySelector('.export-unit').textContent = ' ' + sheets(p ? p.count : 0);
+    $('export-meta').textContent = p ? `${p.size.name} · ${p.mode}` : 'No printable layout';
+    $('export').disabled = app.loading || app.exporting || !!error;
+    $('export-status').textContent = app.exportMessage || (app.exporting
+      ? 'Preparing the print PDF…' : (app.loading ? 'Reading image…' : (error ? 'Resolve the layout warning to export.' : 'Print at Actual Size / 100%, not Fit.')));
+    $('stage-error').hidden = !error;
+    $('stage-error-text').textContent = error;
+    $('map-view').disabled = !!error;
+    $('sheet-view').disabled = !!error;
+    $('map-view').setAttribute('aria-pressed', String(app.view === 'map'));
+    $('sheet-view').setAttribute('aria-pressed', String(app.view === 'sheet'));
+    $('poster-panel').hidden = !!error || app.view !== 'map';
+    $('sheet-panel').hidden = !!error || app.view !== 'sheet';
+    $('sheet-selector').hidden = !!error;
+    if (error) return;
+
+    app.tile = clamp(app.tile, 0, p.tiles.length - 1);
+    const tile = p.tiles[app.tile];
+    const jump = $('jump-sheet');
+    const existingIds = [...jump.options].map(option => option.text);
+    if (existingIds.length !== p.count || p.tiles.some((t,i) => t.id !== existingIds[i])) {
+      jump.replaceChildren(...p.tiles.map((t, i) => new Option(t.id, i)));
+    }
+    jump.value = app.tile;
+    $('prev-sheet').disabled = app.tile === 0;
+    $('next-sheet').disabled = app.tile === p.count - 1;
+    $('sheet-detail').textContent = `Sheet ${tile.id} · ${tile.number} of ${p.count} · ${dims(tile.width, tile.height)} art`;
+    if (app.view === 'map') drawMap(p, tile);
+    else drawSheet(p, tile);
+  }
+
+  function hatch(g, x, y, w, h, pixels) {
+    if (w < 1 || h < 1) return;
+    g.save();
+    g.beginPath(); g.rect(x, y, w, h); g.clip();
+    g.fillStyle = '#1b382779';
+    g.fillRect(x,y,w,h);
+    g.strokeStyle = '#ecf2bfc9';
+    g.lineWidth = 1.05 * pixels;
+    const spacing = 5.2 * pixels;
+    for (let d = -h; d <= w; d += spacing) {
+      g.beginPath(); g.moveTo(x + d, y); g.lineTo(x + d + h, y + h); g.stroke();
+    }
+    g.restore();
+  }
+
+  function drawMap(plan, selected) {
+    const map = $('map');
+    const { width, height, x: horizontal, y: vertical } = plan;
+    const stageWidth = Math.max(70, $('stage').clientWidth - 36);
+    const viewMax = matchMedia('(max-width:755px)').matches ? 330 : 375;
+    const scaleCss = Math.min(stageWidth/width, viewMax/height, 650/width);
+    const displayW = Math.max(1, width*scaleCss);
+    const displayH = Math.max(1, height*scaleCss);
+    const density = Math.max(1, Math.min(2, globalThis.devicePixelRatio || 1));
+    setCanvasSize(map, displayW*density, displayH*density);
+    map.style.width = displayW + 'px';
+    map.style.height = displayH + 'px';
+    const ruler = $('poster-panel').querySelector('.ruler');
+    ruler.style.width = displayW + 'px';
+    $('map-width').textContent = measurement(width) + ' ' + units() + ' W';
+    map.classList.toggle('has-hit', plan.count > 1);
+    map.setAttribute('aria-label', `Poster map, ${dims(width,height)}, ${horizontal.count} columns by ${vertical.count} rows. Sheet ${selected.id} selected. Use the sheet selector below to choose another.`);
+
+    const g = map.getContext('2d', {alpha:false});
+    const W = map.width, H = map.height, sx = W / width, sy = H / height;
+    g.drawImage(app.art.canvas, 0, 0, W, H);
+    if (plan.overlap > 0) {
+      for (let i=1; i<horizontal.count; i++) hatch(g,i*horizontal.stride*sx,0,plan.overlap*sx,H,density);
+      for (let i=1; i<vertical.count; i++) hatch(g,0,i*vertical.stride*sy,W,plan.overlap*sy,density);
+    }
+    g.lineWidth = 1.1*density;
+    g.strokeStyle = '#183828';
+    g.setLineDash([4*density, 3*density]);
+    for (const tile of plan.tiles) g.strokeRect(tile.x*sx,tile.y*sy,tile.width*sx,tile.height*sy);
+    g.setLineDash([]);
+
+    const inset = .8*density;
+    g.lineWidth = 5.1*density;
+    g.strokeStyle = '#1f382d';
+    g.strokeRect(selected.x*sx+inset, selected.y*sy+inset, selected.width*sx-inset*2, selected.height*sy-inset*2);
+    g.lineWidth = 2.2*density;
+    g.strokeStyle = '#ebf8bc';
+    g.strokeRect(selected.x*sx+inset, selected.y*sy+inset, selected.width*sx-inset*2, selected.height*sy-inset*2);
+
+    g.textBaseline = 'middle';
+    g.textAlign = 'center';
+    g.font = `700 ${10.9*density}px monospace`;
+    for (const tile of plan.tiles) {
+      if (tile.width*sx < 33*density || tile.height*sy < 33*density) continue;
+      const tx = (tile.x + (tile.column ? plan.overlap : 0))*sx + 4.5*density;
+      const ty = (tile.y + (tile.row ? plan.overlap : 0))*sy + 6*density;
+      const pill = Math.max(24*density,g.measureText(tile.id).width + 10*density);
+      if (tx+pill+1.2*density > (tile.x+tile.width)*sx || ty+20*density > (tile.y+tile.height)*sy) continue;
+      g.fillStyle = tile === selected ? '#eaf7bd' : '#233830';
+      g.beginPath(); g.roundRect(tx,ty,pill,19*density,3*density); g.fill();
+      g.fillStyle = tile === selected ? '#1f2b23' : '#f8f7eb';
+      g.fillText(tile.id,tx+pill/2,ty+9.8*density);
+    }
+  }
+
+  function drawSheet(plan, tile) {
+    const canvas = $('sheet');
+    const viewMax = matchMedia('(max-width:755px)').matches ? 340 : 395;
+    const scale = Math.min(viewMax/plan.paperHeight, ($('stage').clientWidth-28)/plan.paperWidth);
+    const pixel = Math.max(1, Math.min(2, globalThis.devicePixelRatio || 1));
+    const sx = scale*pixel;
+    canvas.style.width = plan.paperWidth*scale + 'px'; canvas.style.height = plan.paperHeight*scale + 'px';
+    setCanvasSize(canvas, plan.paperWidth*sx, plan.paperHeight*sx);
+    const g = canvas.getContext('2d', {alpha:false});
+    g.fillStyle = '#fff';
+    g.fillRect(0,0,canvas.width,canvas.height);
+    const a = app.art.canvas;
+    const left = plan.padding*sx, top = plan.padding*sx, right = (plan.padding+tile.width)*sx, bottom = (plan.padding+tile.height)*sx;
+    g.drawImage(a, (tile.x/plan.width)*a.width, (tile.y/plan.height)*a.height, (tile.width/plan.width)*a.width, (tile.height/plan.height)*a.height,
+      left,top,tile.width*sx,tile.height*sx);
+    if (plan.guides) {
+      g.strokeStyle = '#191919';
+      g.lineWidth = .65*pixel;
+      const segment = (x,y,x2,y2) => { g.beginPath(); g.moveTo(x,y); g.lineTo(x2,y2); g.stroke(); };
+      for (const [x,y,h,v] of [[left,top,-1,-1],[right,top,1,-1],[left,bottom,-1,1],[right,bottom,1,1]]) {
+        segment(x+h*.9*sx,y,x+h*3.8*sx,y);
+        segment(x,y+v*.9*sx,x,y+v*3.8*sx);
+      }
+      g.fillStyle = '#191919';
+      g.font = `600 ${2.5*sx}px system-ui`;
+      g.fillText(`TILEWELD  /  ${tile.id}  /  ${tile.number} OF ${plan.count}`,left+3.5*sx,top-2.6*sx);
+      const lineY = (plan.paperHeight-plan.margin-1.4)*sx;
+      const endX = (plan.paperWidth-plan.padding)*sx;
+      const startX = endX-(app.factor === 1 ? 25 : core.MM_PER_INCH)*sx;
+      segment(startX,lineY,endX,lineY);
+      segment(startX,lineY-.7*sx,startX,lineY+.7*sx);
+      segment(endX,lineY-.7*sx,endX,lineY+.7*sx);
+      g.font = `${2.15*sx}px system-ui`;
+      g.fillText(app.factor === 1 ? '25 mm check' : '1 in check',startX,lineY-1.5*sx);
+      g.fillText('Print at Actual Size / 100%',left+3.5*sx,lineY-1.5*sx);
+    }
+    canvas.setAttribute('aria-label', `PDF sheet ${tile.id} of ${plan.count} on ${plan.size.name}, ${plan.mode}. ${dims(tile.width,tile.height)} of artwork.`);
+  }
+
+  async function openImage(file) {
+    if (!file) return;
+    const request = ++app.request;
+    app.loading = true;
+    app.exportMessage = '';
+    setStatus('Reading image locally…');
+    refresh();
+    let url;
+    try {
+      if (file.size > MAX_FILE) throw new Error('Choose an image smaller than 40 MB.');
+      const signature = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+      const jpeg = signature[0] === 255 && signature[1] === 216 && signature[2] === 255;
+      const png = signature[0] === 137 && signature[1] === 80 && signature[2] === 78 && signature[3] === 71;
+      const webp = String.fromCharCode(...signature.subarray(0,4)) === 'RIFF' && String.fromCharCode(...signature.subarray(8,12)) === 'WEBP';
+      if (!(jpeg || png || webp) || (file.type && !supportedMimes.includes(file.type))) {
+        throw new Error('Choose a JPEG, PNG or WebP image.');
+      }
+      url = URL.createObjectURL(file);
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      const original = { width: image.naturalWidth, height: image.naturalHeight };
+      if (original.width > 24000 || original.height > 24000 || original.width * original.height > 95000000) {
+        throw new Error('Image is too large for this tool. Resize it below 95 megapixels and 24,000 px per side.');
+      }
+      if (request !== app.request) return;
+      const dims = core.scaledRaster(original.width, original.height);
+      const canvas = makeCanvas(dims.width, dims.height);
+      const g = canvas.getContext('2d', {alpha:false});
+      if (!g) throw new Error('This browser could not allocate the image canvas.');
+      g.fillStyle = '#fff'; g.fillRect(0,0,canvas.width,canvas.height);
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(image,0,0,canvas.width,canvas.height);
+      app.art = { canvas, original, name: file.name };
+      app.revision++;
+      app.tile = 0;
+      app.view = 'map';
+      setStatus('');
+    } catch (error) {
+      if (request === app.request) setStatus(error instanceof DOMException ? 'This image could not be opened. Try another JPEG, PNG or WebP.' : error.message);
+    } finally {
+      if (url) URL.revokeObjectURL(url);
+      if (request === app.request) {
+        app.loading = false;
+        refresh();
+      }
+    }
+  }
+
+  async function exportPdf() {
+    if (app.exporting || app.loading || !app.plan?.tiles.length) return;
+    const plan = app.plan, art = app.art, metric = app.factor === 1, revision = app.revision;
+    app.exporting = true;
+    app.exportMessage = '';
+    refresh();
+    try {
+      const jpg = await new Promise(resolve => art.canvas.toBlob(resolve, 'image/jpeg', .94));
+      if (!jpg) throw new Error('No image could be encoded.');
+      const pdf = core.makePdf(plan, new Uint8Array(await jpg.arrayBuffer()), { width: art.canvas.width, height: art.canvas.height }, metric);
+      const url = URL.createObjectURL(pdf);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = core.mediaName(art.name);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 15000);
+      if (app.revision === revision) app.exportMessage = `${plan.count}-page PDF ready. Print page 1 at Actual Size / 100% first.`;
+    } catch {
+      if (app.revision === revision) app.exportMessage = 'The PDF could not be generated. Try a smaller source image.';
+    } finally {
+      app.exporting = false;
+      refresh();
+    }
+  }
+
+  for (const id of sizes) $(id).addEventListener('input', () => {
+    app.measures[id] = $(id).value === '' ? NaN : $(id).valueAsNumber * app.factor;
+    update();
+  });
+  for (const id of ['paper','orientation','guides']) $(id).addEventListener('change', update);
+  $('sized-side').addEventListener('change', () => {
+    const current = measureForArt();
+    app.side = $('sized-side').value;
+    // Changing which side is edited does not resize the poster.
+    app.measures['poster-size'] = current[app.side];
+    writeInputs();
+    update();
+  });
+  $('inches').addEventListener('click', () => { app.factor = core.MM_PER_INCH; writeInputs(); refresh(); });
+  $('millimeters').addEventListener('click', () => { app.factor = 1; writeInputs(); refresh(); });
+  $('map-view').addEventListener('click', () => { app.view = 'map'; refresh(); });
+  $('sheet-view').addEventListener('click', () => { app.view = 'sheet'; refresh(); });
+  $('prev-sheet').addEventListener('click', () => { app.tile--; refresh(); });
+  $('next-sheet').addEventListener('click', () => { app.tile++; refresh(); });
+  $('jump-sheet').addEventListener('change', () => { app.tile = Number($('jump-sheet').value); refresh(); });
+  $('map').addEventListener('click', event => {
+    if (!app.plan?.tiles.length) return;
+    const p = app.plan;
+    const rect = $('map').getBoundingClientRect();
+    const x = (event.clientX-rect.left) / rect.width * p.width;
+    const y = (event.clientY-rect.top) / rect.height * p.height;
+    const column = clamp(Math.floor((x-p.overlap/2) / p.x.stride),0,p.x.count-1);
+    const row = clamp(Math.floor((y-p.overlap/2) / p.y.stride),0,p.y.count-1);
+    app.tile = row*p.x.count+column;
+    refresh();
+  });
+  $('pick-file').addEventListener('click', () => $('source-file').click());
+  $('source-file').addEventListener('change', event => {
+    openImage(event.target.files[0]);
+    event.target.value = '';
+  });
+  $('load-demo').addEventListener('click', setDemo);
+  $('export').addEventListener('click', exportPdf);
+  $('stage').addEventListener('dragover', event => {
+    if ([...event.dataTransfer.types].includes('Files')) {
+      event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; $('stage').dataset.dragging = 'true';
+    }
+  });
+  $('stage').addEventListener('dragleave', event => {
+    if (!$('stage').contains(event.relatedTarget)) delete $('stage').dataset.dragging;
+  });
+  $('stage').addEventListener('drop', event => {
+    event.preventDefault();
+    delete $('stage').dataset.dragging;
+    if (event.dataTransfer.files.length !== 1) { setStatus('Drop one image at a time.'); return; }
+    openImage(event.dataTransfer.files[0]);
+  });
+  let previousWidth = 0;
+  new ResizeObserver(entries => {
+    const w = entries[0].contentRect.width;
+    if (Math.abs(previousWidth - w) < .4) return;
+    previousWidth = w;
+    refresh();
+  }).observe($('stage'));
+  setDemo();
+})();</script>
+</body>
+</html>
