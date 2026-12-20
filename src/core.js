@@ -97,9 +97,11 @@
     return Math.min(raster.width / (plan.width / MM_PER_INCH), raster.height / (plan.height / MM_PER_INCH));
   }
 
-  function mediaName(fileName) {
+  function mediaName(fileName, sheetId) {
+    const suffix = typeof sheetId === 'string' && /^[A-Z]+[1-9][0-9]*$/.test(sheetId)
+      ? '-sheet-' + sheetId.toLowerCase() : '';
     return (String(fileName || '').replace(/\.[^.]+$/, '').toLowerCase()
-      .replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 72) || 'poster') + '-tileweld.pdf';
+      .replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 72) || 'poster') + '-tileweld' + suffix + '.pdf';
   }
 
   const ascii = new TextEncoder();
@@ -138,7 +140,7 @@
     return contents + 'Q\n';
   }
 
-  function makePdf(plan, jpg, raster, metric = false) {
+  function makePdf(plan, jpg, raster, metric = false, sheetIndex = null) {
     if (!plan.tiles.length || plan.tiles.length > MAX_PAGES || plan.count !== plan.tiles.length) {
       throw new RangeError('No exportable sheets in this layout.');
     }
@@ -148,6 +150,11 @@
     if (![raster.width, raster.height].every(value => Number.isSafeInteger(value) && value > 0)) {
       throw new TypeError('Invalid raster dimensions.');
     }
+    if (sheetIndex !== null && (!Number.isInteger(sheetIndex) || sheetIndex < 0 || sheetIndex >= plan.tiles.length)) {
+      throw new RangeError('Choose a sheet from the current layout.');
+    }
+    // Keep the original plan for artwork, overlap, and assembly labels. Only the PDF page list changes.
+    const pages = sheetIndex === null ? plan.tiles : [plan.tiles[sheetIndex]];
     const fragments = [];
     let length = 0;
     const offsets = [0];
@@ -169,11 +176,11 @@
     append('%PDF-1.5\n');
     append(new Uint8Array([37, 226, 227, 207, 211, 10]));
     object(1, '<< /Type /Catalog /Pages 2 0 R /ViewerPreferences << /PrintScaling /None >> >>');
-    const kids = plan.tiles.map((_, i) => `${5 + i * 2} 0 R`).join(' ');
-    object(2, `<< /Type /Pages /Count ${plan.count} /Kids [${kids}] /MediaBox [0 0 ${points(plan.paperWidth)} ${points(plan.paperHeight)}] /Resources << /XObject << /I0 3 0 R >> /Font << /F1 4 0 R >> >> >>`);
+    const kids = pages.map((_, i) => `${5 + i * 2} 0 R`).join(' ');
+    object(2, `<< /Type /Pages /Count ${pages.length} /Kids [${kids}] /MediaBox [0 0 ${points(plan.paperWidth)} ${points(plan.paperHeight)}] /Resources << /XObject << /I0 3 0 R >> /Font << /F1 4 0 R >> >> >>`);
     object(3, stream(jpg, ` /Type /XObject /Subtype /Image /Width ${raster.width} /Height ${raster.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode`));
     object(4, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
-    plan.tiles.forEach((tile, i) => {
+    pages.forEach((tile, i) => {
       const id = 5 + i * 2;
       object(id, `<< /Type /Page /Parent 2 0 R /Contents ${id + 1} 0 R >>`);
       object(id + 1, stream(ascii.encode(drawTile(plan, tile, metric))));

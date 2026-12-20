@@ -30,8 +30,8 @@ try {
     for(let i=0;i<pixels.length;i+=79*4) distinct.add((pixels[i]<<16)|(pixels[i+1]<<8)|pixels[i+2]);
     return [el.width,el.height,distinct.size];
   });
-  const saved = async name => {
-    const [download] = await Promise.all([page.waitForEvent('download'),click('export')]);
+  const saved = async (name, button = 'export') => {
+    const [download] = await Promise.all([page.waitForEvent('download'),click(button)]);
     const bytes = await readFile(await download.path());
     equal(await download.failure(),null);
     match(bytes.toString('latin1',0,24),/^%PDF-1.5/);
@@ -61,6 +61,7 @@ try {
   equal(await content('comparison'),'Portrait: 8 · Landscape: 9. Portrait selected.');
   match(await content('sheet-detail'),/^Sheet A1 · 1 of 8/);
   equal(await page.locator('#prev-sheet').isDisabled(),true);
+  equal(await content('export-single'),'Download sheet A1 only');
   if(output) await page.screenshot({path:output+'/demo.png',fullPage:true});
   const mapPixels=await canvasPixels('map');
   ok(mapPixels[0]>=400 && mapPixels[1]>=300 && mapPixels[2]>100, 'poster pixels render: '+mapPixels);
@@ -70,6 +71,7 @@ try {
   match(await content('sheet-detail'),/^Sheet A2 · 2 of 8/);
   await select('jump-sheet','7');
   match(await content('sheet-detail'),/^Sheet B4 · 8 of 8/);
+  equal(await content('export-single'),'Download sheet B4 only');
   equal(await page.locator('#next-sheet').isDisabled(),true);
   await click('prev-sheet');
   match(await content('sheet-detail'),/^Sheet B3 · 7 of 8/);
@@ -93,12 +95,32 @@ try {
   ok(demo.length<4000000,'single reused source instead of eight images');
   equal((demo.text.match(/\/Subtype \/Image/g)||[]).length,1);
   match(await content('export-status'),/^8-page PDF ready/);
+  // Map selection should carry through to the single-sheet download in either view.
+  equal(await content('export-single'),'Download sheet A2 only');
+  const a2 = await saved('replacement-a2','export-single');
+  equal(a2.name,'library-seed-swap-tileweld-sheet-a2.pdf');
+  match(a2.text,/\/Count 1 \/Kids/);
+  match(a2.text,/A2  \/  2 OF 8/);
+  match(await content('export-status'),/^Sheet A2 ready as a one-page PDF/);
+  await select('jump-sheet','7');
+  equal(await content('export-single'),'Download sheet B4 only');
+  ok(!(await content('export-status')).includes('A2 ready'),'moving to B4 clears the previous completion message');
+  const b4 = await saved('replacement-b4','export-single');
+  equal(b4.name,'library-seed-swap-tileweld-sheet-b4.pdf');
+  match(b4.text,/\/Count 1 \/Kids/);
+  match(b4.text,/B4  \/  8 OF 8/);
+  const fullAgain = await saved('full-after-reprint');
+  equal(fullAgain.text,demo.text,'reprint does not change the full export');
+  await a11y();
 
   await select('orientation','landscape');
   equal(await content('total-sheets'),'9');
   const landscape=await saved('landscape');
   match(landscape.text,/\/Count 9/);
   match(landscape.text,/\/MediaBox \[0 0 792 612\]/);
+  await select('jump-sheet','2');
+  const landscapeReprint=await saved('replacement-landscape','export-single');
+  match(landscapeReprint.text,/A3  \/  3 OF 9/);
   await click('millimeters');
   equal(await page.locator('#poster-size').inputValue(),'609.6');
   equal(await page.locator('#margin').inputValue(),'6.35');
@@ -117,10 +139,16 @@ try {
   const metric=await saved('a4-metric');
   match(metric.text,/\/MediaBox \[0 0 595\.276 841\.89\]/);
   match(metric.text,/25 mm check/);
+  await select('jump-sheet','1');
+  const metricReprint=await saved('replacement-metric','export-single');
+  match(metricReprint.text,/25 mm check/);
   await page.locator('#guides').uncheck();
   const unmarked = await saved('plain');
   ok(!unmarked.text.includes('25 mm check'),'no scale line when marks are disabled');
   ok(!unmarked.text.includes('TILEWELD'),'no guide labels when disabled');
+  await select('jump-sheet','2');
+  const noGuides=await saved('replacement-plain','export-single');
+  ok(!noGuides.text.includes('TILEWELD'),'replacement does not add labels when guides are off');
   await click('load-demo');
   equal(await content('total-sheets'),'8');
   equal(await displayed('map'),true);
@@ -129,9 +157,14 @@ try {
   equal(await displayed('stage-error'),true);
   equal(await page.locator('#export').isDisabled(),true);
   match(await content('stage-error-text'),/Enter a value/);
+  equal(await displayed('export-single'),false);
   await a11y();
   await page.locator('#poster-size').fill('24');
   equal(await displayed('stage-error'),false);
+  await page.locator('#poster-size').fill('3');
+  equal(await content('total-sheets'),'1');
+  equal(await displayed('export-single'),false);
+  equal(await page.locator('#export').isEnabled(),true);
   await page.locator('#margin').fill('-1');
   match(await content('stage-error-text'),/Printer margin/);
   await click('load-demo');
@@ -182,7 +215,7 @@ try {
     const dimensions = await page.evaluate(()=>({
       document:document.documentElement.scrollWidth, stage:document.querySelector('#stage').clientWidth,
       art:document.querySelector('#map').getBoundingClientRect().width,
-      controls:[...document.querySelectorAll('.settings input,.settings select,#export')].map(e=>[e.getBoundingClientRect().left,e.getBoundingClientRect().right])
+      controls:[...document.querySelectorAll('.settings input,.settings select,#export,#export-single')].map(e=>[e.getBoundingClientRect().left,e.getBoundingClientRect().right])
     }));
     ok(dimensions.document<=width,`no horizontal overflow at ${width}`);
     ok(dimensions.art<=dimensions.stage+.5,`preview inside stage at ${width}`);
@@ -197,6 +230,7 @@ try {
   equal(await displayed('sheet'),true);
   await a11y();
   equal((await saved('mobile')).name,'library-seed-swap-tileweld.pdf');
+  equal((await saved('replacement-mobile','export-single')).name,'library-seed-swap-tileweld-sheet-a2.pdf');
   equal(outside,[],'no external requests');
   equal(pageErrors,[],'no browser errors');
   await ctx.close();

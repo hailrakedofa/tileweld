@@ -166,6 +166,14 @@
     refresh();
   }
 
+  function selectTile(index) {
+    if (!app.plan?.tiles[index] || app.tile === index) return;
+    app.tile = index;
+    app.revision++;
+    app.exportMessage = '';
+    refresh();
+  }
+
   function measureForArt() {
     const aspect = app.art.original.width / app.art.original.height;
     const known = app.measures['poster-size'];
@@ -207,6 +215,8 @@
     document.querySelector('.export-unit').textContent = ' ' + sheets(p ? p.count : 0);
     $('export-meta').textContent = p ? `${p.size.name} · ${p.mode}` : 'No printable layout';
     $('export').disabled = app.loading || app.exporting || !!error;
+    $('export-single').hidden = !!error || !p || p.count < 2;
+    $('export-single').disabled = $('export').disabled;
     $('export-status').textContent = app.exportMessage || (app.exporting
       ? 'Preparing the print PDF…' : (app.loading ? 'Reading image…' : (error ? 'Resolve the layout warning to export.' : 'Print at Actual Size / 100%, not Fit.')));
     $('stage-error').hidden = !error;
@@ -222,6 +232,8 @@
 
     app.tile = clamp(app.tile, 0, p.tiles.length - 1);
     const tile = p.tiles[app.tile];
+    const reprintLabel = `Download sheet ${tile.id} only`;
+    if ($('export-single').textContent !== reprintLabel) $('export-single').textContent = reprintLabel;
     const jump = $('jump-sheet');
     const existingIds = [...jump.options].map(option => option.text);
     if (existingIds.length !== p.count || p.tiles.some((t,i) => t.id !== existingIds[i])) {
@@ -393,25 +405,29 @@
     }
   }
 
-  async function exportPdf() {
+  async function exportPdf(single = false) {
     if (app.exporting || app.loading || !app.plan?.tiles.length) return;
     const plan = app.plan, art = app.art, metric = app.factor === 1, revision = app.revision;
+    const sheetIndex = single ? app.tile : null;
+    const replacement = single ? plan.tiles[sheetIndex] : null;
     app.exporting = true;
     app.exportMessage = '';
     refresh();
     try {
       const jpg = await new Promise(resolve => art.canvas.toBlob(resolve, 'image/jpeg', .94));
       if (!jpg) throw new Error('No image could be encoded.');
-      const pdf = core.makePdf(plan, new Uint8Array(await jpg.arrayBuffer()), { width: art.canvas.width, height: art.canvas.height }, metric);
+      const pdf = core.makePdf(plan, new Uint8Array(await jpg.arrayBuffer()), { width: art.canvas.width, height: art.canvas.height }, metric, sheetIndex);
       const url = URL.createObjectURL(pdf);
       const link = document.createElement('a');
       link.href = url;
-      link.download = core.mediaName(art.name);
+      link.download = core.mediaName(art.name, replacement?.id);
       document.body.appendChild(link);
       link.click();
       link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 15000);
-      if (app.revision === revision) app.exportMessage = `${plan.count}-page PDF ready. Print page 1 at Actual Size / 100% first.`;
+      if (app.revision === revision) app.exportMessage = replacement
+        ? `Sheet ${replacement.id} ready as a one-page PDF. Print at Actual Size / 100%.`
+        : `${plan.count}-page PDF ready. Print page 1 at Actual Size / 100% first.`;
     } catch {
       if (app.revision === revision) app.exportMessage = 'The PDF could not be generated. Try a smaller source image.';
     } finally {
@@ -437,9 +453,9 @@
   $('millimeters').addEventListener('click', () => { app.factor = 1; writeInputs(); refresh(); });
   $('map-view').addEventListener('click', () => { app.view = 'map'; refresh(); });
   $('sheet-view').addEventListener('click', () => { app.view = 'sheet'; refresh(); });
-  $('prev-sheet').addEventListener('click', () => { app.tile--; refresh(); });
-  $('next-sheet').addEventListener('click', () => { app.tile++; refresh(); });
-  $('jump-sheet').addEventListener('change', () => { app.tile = Number($('jump-sheet').value); refresh(); });
+  $('prev-sheet').addEventListener('click', () => selectTile(app.tile - 1));
+  $('next-sheet').addEventListener('click', () => selectTile(app.tile + 1));
+  $('jump-sheet').addEventListener('change', () => selectTile(Number($('jump-sheet').value)));
   $('map').addEventListener('click', event => {
     if (!app.plan?.tiles.length) return;
     const p = app.plan;
@@ -448,8 +464,7 @@
     const y = (event.clientY-rect.top) / rect.height * p.height;
     const column = clamp(Math.floor((x-p.overlap/2) / p.x.stride),0,p.x.count-1);
     const row = clamp(Math.floor((y-p.overlap/2) / p.y.stride),0,p.y.count-1);
-    app.tile = row*p.x.count+column;
-    refresh();
+    selectTile(row*p.x.count+column);
   });
   $('pick-file').addEventListener('click', () => $('source-file').click());
   $('source-file').addEventListener('change', event => {
@@ -457,7 +472,8 @@
     event.target.value = '';
   });
   $('load-demo').addEventListener('click', setDemo);
-  $('export').addEventListener('click', exportPdf);
+  $('export').addEventListener('click', () => exportPdf());
+  $('export-single').addEventListener('click', () => exportPdf(true));
   $('stage').addEventListener('dragover', event => {
     if ([...event.dataTransfer.types].includes('Files')) {
       event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; $('stage').dataset.dragging = 'true';

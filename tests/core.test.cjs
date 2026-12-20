@@ -96,6 +96,8 @@ test('download names cannot become query strings or paths', () => {
   assert.equal(core.mediaName('Library seed swap.png'),'library-seed-swap-tileweld.pdf');
   assert.equal(core.mediaName('../some\nposter.jpeg'),'some-poster-tileweld.pdf');
   assert.equal(core.mediaName('🌱.gif'),'poster-tileweld.pdf');
+  assert.equal(core.mediaName('Library seed swap.png','B4'),'library-seed-swap-tileweld-sheet-b4.pdf');
+  assert.equal(core.mediaName('poster.jpg','../A1'),'poster-tileweld.pdf');
 });
 
 test('real physical transform and content clipping for the first and last PDF sheets', () => {
@@ -130,4 +132,23 @@ test('PDF xref points to all exact objects and embeds raster once', async () => 
     assert.equal(data.slice(offset,offset+`${i} 0 obj`.length),`${i} 0 obj`);
   }
   assert.throws(()=>core.makePdf(p,new Uint8Array(7),{width:1,height:1}),TypeError);
+});
+
+test('replacement PDF contains exactly the requested original tile and rejects bad indices', async () => {
+  const p = plan();
+  const jpg = new Uint8Array([255,216,255,217]);
+  const art = {width:2400,height:1800};
+  for (const index of [0,2,7]) {
+    const bytes = await core.makePdf(p,jpg,art,true,index).arrayBuffer();
+    const data = Buffer.from(bytes).toString('latin1');
+    assert.match(data,/\/Count 1 \/Kids \[5 0 R\] \/MediaBox \[0 0 612 792\]/);
+    assert.ok(data.includes(core.drawTile(p,p.tiles[index],true)));
+    assert.equal((data.match(/W n\n/g)||[]).length,1);
+    assert.equal((data.match(/\/Subtype \/Image/g)||[]).length,1);
+  }
+  for (const index of [-1,8,1.5,'1',NaN]) {
+    assert.throws(()=>core.makePdf(p,jpg,art,false,index), RangeError);
+  }
+  assert.equal(p.count,8);
+  assert.equal(p.tiles.at(-1).id,'B4');
 });
