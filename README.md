@@ -14,6 +14,10 @@ Tileweld is an offline poster tiler. Split an image across standard printer pape
 4. Download the PDF. In your PDF reader choose the same paper size, simplex printing, and **Actual Size / 100%**, not Fit. Print page 1 and measure its 1-inch or 25 mm scale line before printing the rest.
 5. Start with A1. Trim the left and top edges of sheets that have neighbors to their left and above, respectively, and match the repeated artwork. Tape on the back. Once assembled, trim any remaining outside margin to the image edge.
 
+### Reprint a damaged or missing sheet
+
+Restore the original image and print settings. Click the tile on the **Poster** map or choose its ID in the sheet picker. **One sheet** shows its crop. Click **Download sheet B4 only** (the button uses the selected ID) for a one-page PDF with the same paper, scale, overlap and original assembly label when guides are on. Print it at **Actual Size / 100%**. **Download tiled PDF** still exports the whole poster.
+
 [Inspect one sheet](docs/one-sheet.webp) or [see the mobile layout](docs/mobile.webp).
 
 ### How it sizes the pages
@@ -39,6 +43,6 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-The final HTML needs no packages or network access. The Chromium suite runs with networking blocked. To generate PDF fixtures use `QA_OUTPUT=/tmp/tileweld-qa npm run test:browser`, then run `python tests/pdf.py /tmp/tileweld-qa` with PyMuPDF installed. This independently checks the printed dimensions, one-inch ruler, repeated overlap pixels, and partial sheets.
+The final HTML needs no packages or network access. The Chromium suite runs with networking blocked. To generate PDF fixtures use `QA_OUTPUT=/tmp/tileweld-qa npm run test:browser`, then run `python tests/pdf.py /tmp/tileweld-qa` with PyMuPDF installed. This independently checks the printed dimensions, one-inch ruler, repeated overlap pixels, partial sheets, and pixel-identical replacement sheets.
 
 **Share it:** “Tileweld splits a poster into overlapping printer pages and gives you an assembly map before you spend any ink.”

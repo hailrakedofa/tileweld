@@ -91,4 +91,25 @@ for ext in ('png','webp','jpeg'):
     check(rgb_near(point(fixture[0],100,100),(211,45,72),8),f'{ext} color survives export')
     if ext!='jpeg':
         check(rgb_near(point(fixture[-1],80,300),(255,255,255),3),f'{ext} transparency prints white')
+# Compare real full PDFs and their one-page replacement exports independently.
+for source, index, replacement in [
+    (portrait, 1, 'replacement-a2'),
+    (portrait, 7, 'replacement-b4'),
+    (landscape, 2, 'replacement-landscape'),
+    (metric, 1, 'replacement-metric'),
+    (plain, 2, 'replacement-plain'),
+    (mobile, 1, 'replacement-mobile'),
+]:
+    with fitz.open(folder / (replacement + '.pdf')) as reprint:
+        check(len(reprint)==1, f'{replacement} exports exactly one page')
+        target, original = reprint[0], source[index]
+        check(target.rect == original.rect, f'{replacement} preserves exact media box')
+        check(target.get_text() == original.get_text(), f'{replacement} preserves the original marks and ID')
+        check(target.get_image_info()[0]['bbox'] == original.get_image_info()[0]['bbox'],
+              f'{replacement} preserves exact original artwork transform')
+        for scale in (1, 2):
+            matrix = fitz.Matrix(scale, scale)
+            check(target.get_pixmap(matrix=matrix, alpha=False).samples ==
+                  original.get_pixmap(matrix=matrix, alpha=False).samples,
+                  f'{replacement} has identical artwork, overlap and clipping at {scale}x')
 print(f'{checks} independently rendered PDF checks passed.')
